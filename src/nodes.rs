@@ -130,7 +130,7 @@ fn shared_label_after(labels: &BTreeMap<String, String>, labelling: &NodeLabelli
 
     let mut any = false;
     for (key, value) in labels {
-        if key == instance.key() || !instance.is_marker(key) {
+        if key == &labelling.key || key == instance.key() || !instance.is_marker(key) {
             continue;
         }
         any = true;
@@ -1476,6 +1476,38 @@ mod tests {
             shared_label_after(&mark(&[&marker(Some("prod"))]), &labelling),
             SharedLabel::Keep
         );
+    }
+
+    #[test]
+    fn the_shared_key_is_not_an_instance_marker_under_the_same_prefix() {
+        let labelling = NodeLabelling {
+            key: "kata-device-provisioner.katacontainers.io/rtx6000-c7aef235-state".into(),
+            pending_value: DEFAULT_PENDING_LABEL_VALUE.into(),
+            instance: Some(InstanceMarker::new(
+                "kata-device-provisioner.katacontainers.io",
+                Some("rtx6000"),
+            )),
+        };
+        for state in ["on", "off", "devtools", DEFAULT_PENDING_LABEL_VALUE] {
+            let mut labels = BTreeMap::from([
+                (labelling.key.clone(), state.to_string()),
+                (
+                    "kata-device-provisioner.katacontainers.io/rtx6000".into(),
+                    "on".into(),
+                ),
+            ]);
+            assert_eq!(shared_label_after(&labels, &labelling), SharedLabel::Remove);
+            labels.insert(
+                "kata-device-provisioner.katacontainers.io/other".into(),
+                DEFAULT_PENDING_LABEL_VALUE.into(),
+            );
+            assert_eq!(shared_label_after(&labels, &labelling), SharedLabel::Demote);
+            labels.insert(
+                "kata-device-provisioner.katacontainers.io/other".into(),
+                "on".into(),
+            );
+            assert_eq!(shared_label_after(&labels, &labelling), SharedLabel::Keep);
+        }
     }
 
     #[test]
